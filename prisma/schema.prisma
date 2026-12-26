@@ -1,61 +1,74 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
 model Quiz {
- id String @id @default(cuid())
- title String
- description String @default("")
- createdAt DateTime @default(now())
- questions Question[]
- sessions Session[]
+  id          String     @id @default(cuid())
+  title       String
+  description String     @default("")
+  createdAt   DateTime   @default(now())
+  questions   Question[]
+  sessions    Session[]
 }
+
 model Question {
- id String @id @default(cuid())
- quizId String
- quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
- text String
- imageUrl String?
- type String @default("single")
- choices Json
- correctAnswers Json
- timeLimit Int @default(20)
- points Int @default(1000)
- order Int
+  id             String @id @default(cuid())
+  quizId         String
+  quiz           Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  text           String
+  imageUrl       String?
+  type           String @default("single")
+  choices        Json
+  correctAnswers Json
+  timeLimit      Int    @default(20)
+  points         Int    @default(1000)
+  order          Int
 }
+
 model Session {
- id String @id @default(cuid())
- roomCode String @unique
- quizId String
- quiz Quiz @relation(fields: [quizId], references: [id])
- status String @default("lobby")
- isPrivate Boolean @default(false)
- passwordHash String?
- startedAt DateTime?
- endedAt DateTime?
- createdAt DateTime @default(now())
- players Player[]
+  id           String   @id @default(cuid())
+  roomCode     String   @unique
+  quizId       String
+  quiz         Quiz     @relation(fields: [quizId], references: [id])
+  status       String   @default("lobby")
+  isPrivate    Boolean  @default(false)
+  passwordHash String?
+  startedAt    DateTime?
+  endedAt      DateTime?
+  createdAt    DateTime @default(now())
+  players      Player[]
 }
+
 model Player {
- id String @id @default(cuid())
- sessionId String
- session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
- nickname String
- socketId String?
- isSpectator Boolean @default(false)
- score Int @default(0)
- connected Boolean @default(true)
- joinedAt DateTime @default(now())
- answers Answer[]
- @@index([sessionId, score])
+  id          String   @id @default(cuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  nickname    String
+  socketId    String?
+  isSpectator Boolean  @default(false)
+  score       Int      @default(0)
+  connected   Boolean  @default(true)
+  joinedAt    DateTime @default(now())
+  answers     Answer[]
+
+  @@index([sessionId, score])
 }
+
 model Answer {
- id String @id @default(cuid())
- playerId String
- player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
- questionId String
- selected Json
- correct Boolean
- pointsAwarded Int @default(0)
- responseMs Int
- createdAt DateTime @default(now())
- @@unique([playerId, questionId])
+  id           String   @id @default(cuid())
+  playerId     String
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  questionId   String
+  selected     Json
+  correct      Boolean
+  pointsAwarded Int     @default(0)
+  responseMs   Int
+  createdAt    DateTime @default(now())
+
+  @@unique([playerId, questionId])
 }

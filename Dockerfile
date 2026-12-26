@@ -1,7 +1,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 COPY . .
 RUN npx prisma generate && npm run build
 FROM node:22-alpine
@@ -13,4 +13,4 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
 COPY --from=build /app/prisma ./prisma
 EXPOSE 4000
-CMD ["sh","-c","npx prisma migrate deploy && node dist-server/index.js"]
+CMD ["sh","-c","npx prisma migrate deploy && npm run db:seed && node dist-server/index.js"]

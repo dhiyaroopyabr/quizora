@@ -1,69 +1,116 @@
 # Quizora
 
-Quizora is a real-time multiplayer quiz platform built with React, TypeScript, Socket.IO, PostgreSQL and Redis. It includes a responsive animated player experience, host quiz builder, private/public rooms, spectators, synchronized timers, server-side scoring, live leaderboards, reconnects, moderation controls and persistent game history.
+### Real-time multiplayer quizzes, built for the room
 
-## What is included
+Quizora is a full-stack multiplayer quiz platform. A host creates a quiz and opens a room; players join with a six-character code, answer timed questions together, and follow the standings as scores change.
 
-- Concurrent six-character quiz rooms, nickname reconnects, private passwords and spectator mode.
-- Host quiz builder with single-select, multiple-select and true/false questions, optional question image URLs, timers and configurable points.
-- Socket.IO game events and Redis-backed room state plus the Redis adapter for multi-instance broadcasts.
-- PostgreSQL persistence for quizzes, questions, sessions, players and unique per-player question answers.
-- Response-time weighted scoring; the server checks deadlines and rejects duplicate submissions.
-- Live answer status, leaderboard, pause/resume/skip/end and participant removal controls.
-- Game history and a Docker Compose setup for PostgreSQL and Redis.
+**React · TypeScript · Socket.IO · Express · PostgreSQL · Prisma · Redis · Docker Compose**
 
-## Run locally (Windows, macOS or Linux)
+## Product tour
 
-1. Install Node.js 22 or later and Docker Desktop (with its Linux container engine running).
-2. Open a terminal in this project folder.
-3. Start the databases:
+- Build quizzes with single-answer, multiple-select, true/false, and image-based questions.
+- Create public or password-protected rooms and invite players with a code or shareable link.
+- Start, pause, resume, skip, or end a game; remove participants when needed.
+- Let players join as competitors or spectators. Reconnecting players can rejoin by room and nickname.
+- Watch synchronized question timers, answer status, live standings, round reveals, and final results.
+- Review completed games and look up nickname-based performance statistics.
+
+## Engineering highlights
+
+### Server-authoritative game state
+
+The server owns question deadlines, accepted answers, response times, and scoring. It validates each answer against the active question, rejects late or duplicate submissions, and calculates points from correctness and response speed. Clients render the timer from the server deadline and timestamp, keeping the displayed clock aligned across players.
+
+### Real-time coordination
+
+Socket.IO carries room events and live score changes. Redis stores active room state and provides short-lived locks around state-changing operations. Separate Redis publisher and subscriber clients support the Socket.IO Redis adapter, allowing instances to coordinate broadcasts without using a subscriber connection for normal data commands.
+
+### Durable history and analytics
+
+PostgreSQL stores quizzes, questions, sessions, players, and answers through Prisma. Redis holds the active game state; PostgreSQL keeps the records used for completed-game history and player statistics.
+
+## Run the complete app
+
+Requires Docker Engine or Docker Desktop with Compose enabled.
+
+```sh
+docker compose up --build
+```
+
+Open [http://localhost:4000](http://localhost:4000). Compose starts the app, PostgreSQL, and Redis. On startup the app applies Prisma migrations and seeds two example quizzes. Open a second browser window to join a room.
+
+Stop with `Ctrl+C` or `docker compose down`. To remove the local database and Redis volumes too, run `docker compose down -v`.
+
+## Run in development mode
+
+Requires Node.js 22 or later, npm, and Docker Compose.
+
+1. Copy `.env.example` to `.env`.
+2. Start PostgreSQL and Redis:
 
    ```sh
-   docker compose up -d
+   docker compose up -d postgres redis
    ```
 
-4. Copy `.env.example` to `.env` in the project root. The example credentials are for local development only; keep `.env` private.
-5. Install dependencies and prepare the database:
+3. Install dependencies and prepare the database:
 
    ```sh
-   npm install
+   npm ci
    npm run db:generate
    npm run db:deploy
    npm run db:seed
    ```
 
-   Prisma will create the tables in the PostgreSQL container. Seeding adds two example quizzes and safely leaves existing quiz titles alone.
-6. Start the API and web app:
+4. Start the API and Vite client:
 
    ```sh
    npm run dev
    ```
 
-7. Open `http://localhost:5173` in two browser windows. Create a room in one, share its six-character code, and join from the other.
+Open [http://localhost:5173](http://localhost:5173). Vite proxies API and Socket.IO requests to the Express server on port 4000.
 
-The API health endpoint is `http://localhost:4000/api/health`. Stop the app with Ctrl+C; stop the local database containers with `docker compose down`. To also delete all local database data, run `docker compose down -v`.
+| Command | Purpose |
+| --- | --- |
+| `npm run build` | Build the production client and TypeScript server |
+| `npm run db:generate` | Generate Prisma Client |
+| `npm run db:deploy` | Apply committed migrations |
+| `npm run db:seed` | Add example quizzes if their titles are absent |
 
-## Production container
-
-The included `Dockerfile` builds the client and server into one Node image and applies committed Prisma migrations on startup. Provide `DATABASE_URL`, `REDIS_URL`, and `CLIENT_ORIGIN` for your deployment platform. The root `docker-compose.yml` is intentionally the local database stack; deploy the app image with managed PostgreSQL/Redis or add an app service with production secrets before exposing it publicly.
-
-## Architecture
+## System design
 
 ```text
-Browser (React + Framer Motion)
-  ├── REST /api ── Express ── Prisma ── PostgreSQL (durable data)
-  └── Socket.IO ── game service ── Redis room state + Redis Socket.IO adapter
-                                      └── multi-server room broadcasts
+Browser clients
+   │ REST + Socket.IO
+   ▼
+Express + Socket.IO ───── Redis
+   │                      ├─ active room state and short-lived locks
+   │                      └─ Socket.IO pub/sub adapter
+   ▼
+PostgreSQL via Prisma
+   ├─ quizzes and questions
+   └─ sessions, players, and answers
 ```
 
-`server/index.ts` validates every client payload with Zod. The Redis room record is the live session state, and a short Redis lock serializes state-changing events across server instances. PostgreSQL stores the durable quiz/session/player/answer record. Socket.IO rooms isolate broadcasts by room code. Client countdowns display the server deadline; the server remains authoritative for submissions.
+Room events are scoped by room code. Answer submission is serialized per room before the server updates the player score and broadcasts fresh state. A disconnected player is marked offline; a returning player can reclaim their seat using the room code and nickname.
 
-## API and events
+## API and real-time events
 
-- REST: `GET /api/health`, `GET /api/quizzes`, `POST /api/quizzes`, `GET /api/history`, `GET /api/stats/:name`.
-- Client events: `room:create`, `room:join`, `game:start`, `answer:submit`, `host:control`.
-- Server events: `room:state`, `game:started`, `question:reveal`, `question:next`, `game:paused`, `game:resumed`, `game:ended`, `room:removed`.
+| Interface | Examples |
+| --- | --- |
+| REST | `GET /api/health`, `GET /api/quizzes`, `POST /api/quizzes`, `GET /api/history`, `GET /api/stats/:name` |
+| Client socket events | `room:create`, `room:join`, `game:start`, `answer:submit`, `host:control` |
+| Server socket events | `room:state`, `question:reveal`, `question:next`, `game:paused`, `game:resumed`, `game:ended`, `room:removed` |
 
-## Notes for a public deployment
+## Repository map
 
-Use TLS, strong database/Redis credentials, a restrictive `CLIENT_ORIGIN`, and managed persistent services. Add authentication and host ownership before exposing quiz management to untrusted users. The room password is stored as a salted one-way scrypt digest; room/player identity currently uses a reconnectable nickname rather than an account. Add rate limiting and a media upload/storage provider if accepting public quiz creation at scale.
+```text
+src/                 React application and responsive styles
+server/index.ts      Express API and Socket.IO game server
+prisma/              Data model, migrations, and seed quizzes
+docker-compose.yml   App, PostgreSQL, and Redis services
+Dockerfile           Multi-stage production image
+```
+
+## Scope and next steps
+
+Player identity is nickname-based and stats are looked up by nickname; account authentication and host ownership are not included. Before a public deployment, add authentication, rate limits, TLS, production secrets, and a restrictive `CLIENT_ORIGIN`. The credentials in the local Compose file are for development only.
